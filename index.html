@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosTech NSD v17 - Advanced Counter-UAS with Bio‑Acoustic Kinetic</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; font-family: Courier New, monospace; overflow: hidden; background: #0a0e27; color: #00ff00; }
+
+    #demoModeBanner { position: fixed; top: 0; left: 0; right: 0; background: #ff0000; color: white; padding: 12px; text-align: center; font-weight: bold; z-index: 10001; font-size: 13px; letter-spacing: 1px; }
+    #complianceBanner { position: fixed; top: 40px; left: 0; right: 0; background: rgba(0,0,0,0.9); border-bottom: 2px solid #ffff00; color: #ffff00; padding: 8px 12px; z-index: 10000; font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; }
+
+    body { padding-top: 74px; }
+    .container { display: flex; width: 100%; height: calc(100vh - 74px); gap: 8px; padding: 8px; }
+    .radar-wrapper { display: flex; flex-direction: column; gap: 8px; flex: 1.2; }
+    .radar { flex: 1; background: #0a0e27; border: 2px solid #00ff00; position: relative; overflow: hidden; border-radius: 4px; }
+    .radar-bottom-row { display: flex; gap: 8px; }
+    .radar-sub { flex: 1; background: #0a0e27; border: 2px solid #00ff00; padding: 10px; font-size: 9px; max-height: 160px; overflow-y: auto; border-radius: 4px; }
+    .panels { flex: 1; background: #0a0e27; border-left: 2px solid #00ff00; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .panel { border: 2px solid #00ff00; padding: 12px; background: #0a0e27; color: #00ff00; font-size: 11px; flex-shrink: 0; border-radius: 4px; }
+    .panel-title { font-weight: bold; color: #ffff00; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; font-size: 10px; }
+    .metric { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #003300; font-size: 10px; }
+    .metric-value { color: #ffff00; font-weight: bold; }
+
+    button { background: #0a0e27; color: #00ff00; border: 1px solid #00ff00; padding: 6px 10px; margin: 4px; cursor: pointer; font-size: 9px; font-weight: bold; transition: all 0.2s; font-family: Courier New, monospace; }
+    button:hover { background: #00ff00; color: #0a0e27; }
+    button.active { background: #ffff00; color: #0a0e27; }
+
+    select { background: #0a0e27; color: #00ff00; border: 1px solid #00ff00; padding: 6px; margin: 4px 0; width: 100%; font-size: 9px; font-family: Courier New, monospace; cursor: pointer; }
+
+    /* Overlay panels anchored relative to radar */
+    .radar .status-monitor,
+    .radar .rf-spectrum-panel,
+    .radar .swarm-cohesion-panel,
+    .radar .threat-log { position: absolute; z-index: 50; font-size: 9px; }
+    .status-monitor { top: 10px; left: 10px; width: 240px; background: rgba(0,0,0,0.9); border: 2px solid #ffff00; border-radius: 6px; padding: 10px; }
+    .status-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,0,0.15); }
+    .status-label { color: #ffff00; }
+    .status-val { color: #00ff00; font-weight: bold; }
+    .status-on { color: #00ff00; }
+    .status-off { color: #666; }
+
+    .rf-spectrum-panel { top: 10px; right: 10px; width: 200px; background: rgba(0,0,0,0.9); border: 2px solid #00ffff; padding: 10px; border-radius: 6px; }
+    .freq-bar { display: flex; gap: 3px; margin: 6px 0; align-items: center; }
+    .freq-label { color: #00ffff; min-width: 45px; font-size: 8px; }
+    .freq-indicator { flex: 1; height: 8px; background: #1a1a2e; border: 1px solid #00ffff; border-radius: 2px; overflow: hidden; }
+    .freq-active { height: 100%; background: linear-gradient(90deg, #00ff00, #00ffff); animation: pulse 0.6s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+    .swarm-cohesion-panel { bottom: 10px; right: 10px; width: 240px; background: rgba(0,0,0,0.9); border: 2px solid #ff00ff; padding: 12px; border-radius: 6px; }
+    .cohesion-bar { width: 100%; height: 12px; background: #333; border: 1px solid #ff00ff; margin: 6px 0; border-radius: 3px; overflow: hidden; }
+    .cohesion-fill { height: 100%; width: 0; background: linear-gradient(90deg, #00ff00, #ffff00, #ff0000); transition: width 0.3s ease; }
+
+    .threat-log { bottom: 10px; left: 10px; width: 280px; max-width: 42%; background: rgba(0,0,0,0.92); border: 2px solid #00ff00; border-radius: 6px; padding: 10px; max-height: 180px; overflow-y: auto; }
+    .log-title { color: #ffff00; font-weight: bold; letter-spacing: 1px; margin-bottom: 6px; text-transform: uppercase; }
+    .log-line { padding: 3px 0; border-bottom: 1px solid rgba(0,255,0,0.12); }
+    .log-ts { color: #00ffff; }
+    .log-info { color: #00ff00; }
+    .log-warn { color: #ffaa00; }
+    .log-crit { color: #ff0000; }
+
+    .module-panel { border: 2px solid #ff00ff; background: rgba(255, 0, 255, 0.1); }
+    .module-active { background: #00ff00 !important; color: #0a0e27 !important; }
+
+    .pbar { width: 100%; height: 10px; border: 1px solid #00ff00; border-radius: 3px; overflow: hidden; background: rgba(0,255,0,0.08); margin-top: 6px; }
+    .pfill { height: 100%; width: 0; background: linear-gradient(90deg, #00ff00, #ffff00, #ff0000); transition: width 0.25s ease; }
+
+    .compliance-footer { position: fixed; bottom: 10px; right: 10px; font-size: 8px; color: #999; background: rgba(0,0,0,0.9); padding: 8px 12px; border-radius: 4px; max-width: 200px; border: 1px solid #444; z-index: 999; }
+
+    .threat-high { color: #ff0000; }
+    .threat-med { color: #ffaa00; }
+    .threat-low { color: #00ff00; }
+  </style>
+</head>
+<body>
+
+<div id="demoModeBanner">DEMO MODE - SIMULATION ONLY - NSD v17 WITH RF HOPPING + ACOUSTIC DECOY + KINETIC INTERCEPTOR</div>
+<div id="complianceBanner">SIMULATION ONLY - NO RF TRANSMIT - CONCEPT DEMO: RF Hopping | Bio-Mimetic Acoustic Decoy | Drone-Mounted Kinetic Interceptor</div>
+<div class="compliance-footer"><strong>NSD v17</strong> - All actions simulated. Authorized use only.</div>
+
+<div class="container">
+  <div class="radar-wrapper">
+    <div class="radar" id="radarContainer">
+      <canvas id="radarCanvas"></canvas>
+      <!-- Overlays anchored relative to radar -->
+      <div class="status-monitor">
+        <div class="log-title">STATUS MONITOR</div>
+        <div class="status-row"><span class="status-label">RF MIT SIM</span><span id="stJam" class="status-val status-off">IDLE</span></div>
+        <div class="status-row"><span class="status-label">ACOUSTIC SIM</span><span id="stAcoustic" class="status-val status-off">IDLE</span></div>
+        <div class="status-row"><span class="status-label">KINETIC SIM</span><span id="stKinetic" class="status-val status-off">IDLE</span></div>
+        <div class="status-row"><span class="status-label">EMULATION SIM</span><span id="stEmu" class="status-val status-off">OFF</span></div>
+        <div class="status-row"><span class="status-label">ADAPTIVE LOCK</span><span id="stAdaptive" class="status-val status-off">OFF</span></div>
+      </div>
+      <div class="rf-spectrum-panel">
+        <div style="color:#00ffff; font-weight:bold; margin-bottom:6px">RF SPECTRUM</div>
+        <div class="freq-bar">
+          <div class="freq-label">2.4GHz</div>
+          <div class="freq-indicator"><div id="freq24" class="freq-active" style="width:0%"></div></div>
+          <span id="freq24val" style="color:#00ffff; font-size:7px; min-width:20px">0</span>
+        </div>
+        <div class="freq-bar">
+          <div class="freq-label">5.8GHz</div>
+          <div class="freq-indicator"><div id="freq58" class="freq-active" style="width:0%"></div></div>
+          <span id="freq58val" style="color:#00ffff; font-size:7px; min-width:20px">0</span>
+        </div>
+        <div class="freq-bar">
+          <div class="freq-label">10.5GHz</div>
+          <div class="freq-indicator"><div id="freq105" class="freq-active" style="width:0%"></div></div>
+          <span id="freq105val" style="color:#00ffff; font-size:7px; min-width:20px">0</span>
+        </div>
+        <div style="color:#ffff00; font-size:8px; margin-top:8px; border-top:1px solid #00ffff; padding-top:6px">
+          Hop Rate: <span id="hopRate" style="color:#ff6600">NORMAL</span>
+        </div>
+      </div>
+      <div class="swarm-cohesion-panel">
+        <div style="color:#ff00ff; font-weight:bold; margin-bottom:8px">SWARM COHESION</div>
+        <div class="cohesion-bar"><div class="cohesion-fill" id="cohesionFill"></div></div>
+        <div id="cohesionVal" style="color:#ffff00; margin:6px 0; font-size:9px">Cohesion: N/A</div>
+        <div id="hopPrediction" style="color:#00ffff; margin-top:6px; font-size:9px">Next Freq: Detecting...</div>
+      </div>
+      <div class="threat-log">
+        <div class="log-title">THREAT LOG - REAL-TIME</div>
+        <div id="logBody"></div>
+      </div>
+    </div>
+    <!-- Radar bottom row for metrics -->
+    <div class="radar-bottom-row">
+      <div class="radar-sub">
+        <div class="panel-title">PERFORMANCE</div>
+        <div class="metric"><span>Det. Speed</span><span id="detectionSpeed" class="metric-value">0 ms</span></div>
+        <div class="metric"><span>Det. Acc</span><span id="detectionAccuracy" class="metric-value">0%</span></div>
+        <div class="metric"><span>Mit. Success</span><span id="mitigationSuccess" class="metric-value">0%</span></div>
+        <div class="metric"><span>Reliability</span><span id="reliability" class="metric-value">0%</span></div>
+        <div class="metric"><span>Score</span><span id="score" class="metric-value">0</span></div>
+      </div>
+      <div class="radar-sub">
+        <div class="panel-title">TRIANGULATION ORIGIN</div>
+        <div class="metric"><span>Signal</span><span id="signal" class="metric-value">-82 dBm</span></div>
+        <div class="metric"><span>Accuracy</span><span id="triAccuracy" class="metric-value">8m</span></div>
+        <div class="metric"><span>Latitude</span><span id="latitude" class="metric-value">38.8951°N</span></div>
+        <div class="metric"><span>Longitude</span><span id="longitude" class="metric-value">-77.0369°W</span></div>
+        <div style="color:#00ff00; font-size:8px; margin-top:6px">Washington, DC</div>
+      </div>
+      <div class="radar-sub">
+        <div class="panel-title">PRECISION</div>
+        <div class="metric"><span>Targeting Acc</span><span id="targetingAcc" class="metric-value">0%</span></div>
+        <div class="metric"><span>Collision Avoid</span><span id="collisionAvoid" class="metric-value">ACTIVE</span></div>
+        <div class="metric"><span>Coverage Area</span><span id="coverage" class="metric-value">0 m²</span></div>
+        <div class="metric"><span>Track Acc</span><span id="trackAcc" class="metric-value">95%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right panel section -->
+  <div class="panels">
+    <!-- Threat Matrix -->
+    <div class="panel">
+      <div class="panel-title">THREAT MATRIX FINGERPRINT</div>
+      <div style="background: #1a1e37; border: 2px solid #ffff00; padding: 8px; margin: 4px 0">
+        <div id="swarmId" style="color: #ffff00; font-weight: bold; font-size: 9px;">SWARM-2026-001-DIAMOND</div>
+        <div id="rfSig" style="color: #00ff00; font-size: 9px;">RF: 2.4G, 5.8G, 10.5G</div>
+      </div>
+      <div class="metric"><span>Formation</span><span class="metric-value" id="formation">DIAMOND</span></div>
+      <div class="metric"><span>Threat Level</span><span class="metric-value threat-high" id="threatLevel">CRITICAL</span></div>
+      <div class="metric"><span>Detected</span><span class="metric-value" id="detected">0</span></div>
+      <div class="metric"><span>Threats</span><span class="metric-value threat-high" id="threats">0</span></div>
+      <div class="metric"><span>Mitigated (Sim)</span><span class="metric-value threat-low" id="mitigated">0</span></div>
+      <div class="metric"><span>Standard</span><span class="metric-value" id="standardCount">0</span></div>
+      <div class="metric"><span>Hardened</span><span class="metric-value" id="hardenedCount">0</span></div>
+      <div class="metric"><span>Military</span><span class="metric-value" id="militaryCount">0</span></div>
+    </div>
+
+    <!-- Spawn controls -->
+    <div class="panel">
+      <div class="panel-title">SPAWN CONTROLS</div>
+      <button onclick="addDrone('Hostile')" style="width:48%">Hostile</button>
+      <button onclick="addDrone('Ally')" style="width:48%">Ally</button>
+      <button onclick="spawnSwarm()" style="width:48%; margin-right:2px">SWARM x5</button>
+      <button onclick="spawnHardenedSwarm()" style="width:48%; margin-top:4px; background:#8800ff; border-color:#8800ff">HARDENED x5</button>
+      <button onclick="resetSimulation()" style="width:100%; margin-top:4px">RESET</button>
+    </div>
+
+    <!-- Environment -->
+    <div class="panel">
+      <div class="panel-title">ENVIRONMENT</div>
+      <label style="font-size:9px">Weather</label>
+      <select id="weather" onchange="updateEnvironment()" style="margin-top: 4px">
+        <option value="clear">Clear (+0)</option>
+        <option value="rain">Rain (‑22)</option>
+        <option value="storm">Storm (‑28)</option>
+      </select>
+      <label style="font-size:9px">Terrain</label>
+      <select id="terrain" onchange="updateEnvironment()">
+        <option value="open">Open Terrain (0)</option>
+        <option value="urban">Urban (‑8)</option>
+        <option value="mountain">Mountain (‑10)</option>
+      </select>
+      <div class="metric" style="margin-top:8px"><span>Combined Impact</span><span id="envImpact" class="metric-value">0</span></div>
+    </div>
+
+    <!-- Formation -->
+    <div class="panel">
+      <div class="panel-title">FORMATION</div>
+      <button onclick="setFormation('SCATTER')" style="width:23%; margin-right:1px">SCATTER</button>
+      <button onclick="setFormation('LINE')" style="width:23%; margin-right:1px">LINE</button>
+      <button onclick="setFormation('WEDGE')" style="width:23%; margin-right:1px">WEDGE</button>
+      <button onclick="setFormation('DIAMOND')" style="width:23%">DIAMOND</button>
+    </div>
+
+    <!-- Acoustic Decoy -->
+    <div class="panel module-panel">
+      <div class="panel-title">BIO‑MIMETIC ACOUSTIC DECOY</div>
+      <button id="acousticBtn" onclick="activateAcousticDecoy()" style="width:100%; background:#ff6600; border-color:#ff6600">DEPLOY ACOUSTIC DECOY</button>
+      <div id="acousticStatus" style="color:#ff6600; font-size:8px; margin-top:6px"></div>
+      <div class="metric" style="margin-top:6px"><span>Emitted Sigs</span><span id="acousticSigs" class="metric-value">0</span></div>
+      <div class="metric"><span>Panic Level</span><span id="panicLevel" class="metric-value">0</span></div>
+      <div class="metric"><span>Abort Prob</span><span id="abortProb" class="metric-value">0</span></div>
+      <div class="pbar"><div id="panicBar" class="pfill"></div></div>
+    </div>
+
+    <!-- Kinetic Interceptor -->
+    <div class="panel module-panel">
+      <div class="panel-title">DRONE‑MOUNTED KINETIC INTERCEPTOR</div>
+      <button id="kineticBtn" onclick="deployKineticInterceptor()" style="width:100%; background:#00ccff; border-color:#00ccff; color:#000">LAUNCH INTERCEPTOR</button>
+      <div id="kineticStatus" style="color:#00ccff; font-size:8px; margin-top:6px"></div>
+      <div class="metric" style="margin-top:6px"><span>Interceptors</span><span id="interceptorCount" class="metric-value">0</span></div>
+      <div class="metric"><span>Captured</span><span id="capturedCount" class="metric-value">0</span></div>
+      <div class="metric"><span>Success Rate</span><span id="captureRate" class="metric-value">0%</span></div>
+      <div class="pbar"><div id="captureBar" class="pfill"></div></div>
+    </div>
+
+    <!-- Adaptive Jamming -->
+    <div class="panel module-panel">
+      <div class="panel-title">FREQUENCY‑AGILE MITIGATION</div>
+      <button id="adaptiveBtn" onclick="activateAdaptiveJamming()" style="width:100%; background:#00aa88; border-color:#00aa88">ADAPTIVE RF LOCK SIM</button>
+      <div id="adaptiveStatus" style="color:#00aa88; font-size:8px; margin-top:6px"></div>
+      <div class="metric" style="margin-top:6px"><span>Lock Status</span><span id="lockStatus" class="metric-value">IDLE</span></div>
+      <div class="metric"><span>Primary Band</span><span id="primaryBand" class="metric-value">SCAN</span></div>
+      <div class="metric"><span>Mit Efficacy</span><span id="jamEfficacy" class="metric-value">0%</span></div>
+      <div class="metric"><span>Hops Tracked</span><span id="hopsTracked" class="metric-value">0</span></div>
+      <div class="pbar"><div id="jamBar" class="pfill"></div></div>
+    </div>
+
+    <!-- Mitigation Actions -->
+    <div class="panel">
+      <div class="panel-title">MITIGATION ACTIONS</div>
+      <button onclick="globalMitigation()">WIDE‑AREA MIT SIM</button>
+      <button onclick="selectiveMitigation()">TARGETED MIT SIM</button>
+      <button onclick="toggleDynamicMode()" id="dynamicBtn">DYNAMIC MODE SIM</button>
+      <button onclick="generateAAR()" style="background:#ff6600;border-color:#ff6600;padding:6px 10px;margin:4px;font-weight:bold">EXPORT AAR</button>
+    </div>
+
+    <!-- Predict AI -->
+    <div class="panel">
+      <div class="panel-title">PREDICT AI</div>
+      <div class="metric"><span>Approaching</span><span class="metric-value" id="approaching">0</span></div>
+      <div class="metric"><span>Avg Speed</span><span class="metric-value" id="avgSpeed">0</span></div>
+      <div class="metric"><span>ETA (s)</span><span class="metric-value" id="eta">N/A</span></div>
+    </div>
+
+    <!-- NSD‑OP1 ORCHESTRATOR -->
+    <div class="panel" style="border: 2px solid #ff00ff">
+      <div class="panel-title">NSD‑OP1 ORCHESTRATOR</div>
+      <label style="font-size: 9px; margin-bottom: 8px; display: block">Control Mode</label>
+      <select id="opMode" onchange="switchOP1Mode()" style="width: 100%; margin-top: 4px">
+        <option value="manual">MANUAL ‒ Direct Control</option>
+        <option value="auto">AUTO ‒ AI Orchestrated</option>
+      </select>
+      <button id="voiceCmdBtn" onclick="initVoiceIntent()" style="width: 100%; background: #ff00ff; border-color: #ff00ff; margin-bottom: 6px; margin-top: 8px">VOICE INTENT</button>
+      <button id="orchestrateBtn" onclick="triggerOrchestration()" style="width: 100%; background: #ff00ff; border-color: #ff00ff">ORCHESTRATE NOW</button>
+      <div id="orchestratorStatus" style="color: #ff00ff; font-size: 8px; margin-top: 8px; max-height: 80px; overflow-y: auto; border: 1px solid #ff00ff; padding: 6px; background: rgba(255,0,255,0.05)"></div>
+      <div class="metric" style="margin-top: 8px"><span>Mode</span><span id="opModeLabel" class="metric-value">MANUAL</span></div>
+      <div class="metric"><span>Last Allocation</span><span id="lastAlloc" class="metric-value" style="font-size: 8px"></span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============ STATE & CONFIG ============
+const state = {
+  drones: [],
+  formation: 'DIAMOND',
+  weather: 'clear',
+  terrain: 'open',
+  jamActive: false,
+  selectiveActive: false,
+  acousticActive: false,
+  kineticActive: false,
+  missionStart: Date.now(),
+  droneCounter: 0,
+  dynamicMode: false,
+  score: 0,
+  interceptorCount: 0,
+  capturedCount: 0,
+  acousticSignatures: 0,
+  panicLevel: 0,
+  emulationActive: false,
+  freqSpectrum: { '2.4G': 0, '5.8G': 0, '10.5G': 0 },
+  adaptiveActive: false,
+  trackedHops: [],
+  currentJamBand: null,
+  hopsTracked: 0,
+  jamEfficacy: 0,
+  hostileSlotCounter: 0,
+  log: [],
+  demoHasRun: false,
+  lastAdaptiveUpdate: 0
+};
+
+const weatherMods = { clear: 0, rain: -22, storm: -28 };
+const terrainMods = { open: 0, urban: -8, mountain: -10 };
+
+let canvas, ctx, radarContainer;
+let interceptors = [];
+let metricsCache = { lastUpdate: 0 };
+let triangulationCache = { lastUpdate: 0, signal: -82, accuracy: 8, lat: 38.8951, lon: -77.0369 };
+let aiCache = { lastUpdate: 0, approaching: 0, avgSpeed: 0, eta: 'N/A' };
+
+// ============ HELPER FUNCTIONS ============
+function randBetween(a, b) { return a + Math.random() * (b - a); }
+// Spawn just outside radar edges so hostiles fly in from all directions
+function edgeSpawnPoint() {
+  const m = 10; // margin
+  const w = canvas.width;
+  const h = canvas.height;
+  const edge = Math.floor(Math.random() * 4);
+  if (edge === 0) return { x: randBetween(0, w), y: -m };
+  if (edge === 1) return { x: w + m, y: randBetween(0, h) };
+  if (edge === 2) return { x: randBetween(0, w), y: h + m };
+  return { x: -m, y: randBetween(0, h) };
+}
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function ts() {
+  const t = new Date();
+  const mm = String(t.getMinutes()).padStart(2, '0');
+  const ss = String(t.getSeconds()).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+function logAction(message, level = 'info') {
+  const entry = { t: ts(), message, level };
+  state.log.unshift(entry);
+  if (state.log.length > 50) state.log.pop();
+  const logBody = document.getElementById('logBody');
+  if (!logBody) return;
+  logBody.innerHTML = state.log.map(e => {
+    const cls = e.level === 'crit' ? 'log-crit' : e.level === 'warn' ? 'log-warn' : 'log-info';
+    return `<div class="log-line"><span class="log-ts">${e.t}</span> <span class="${cls}">${e.message}</span></div>`;
+  }).join('');
+}
+
+// ============ DRONE CLASS ============
+class Drone {
+  constructor(type) {
+    this.id = `DRONE-${String(state.droneCounter++).padStart(4, '0')}`;
+    this.type = type;
+    // Spawn hostiles at edges; allies anywhere inside
+    if (type === 'Hostile') {
+      const sp = edgeSpawnPoint();
+      this.x = sp.x;
+      this.y = sp.y;
+    } else {
+      this.x = Math.random() * canvas.width;
+      this.y = Math.random() * canvas.height;
+    }
+    // Assign roles (for hostiles) and base velocities
+    if (type === 'Hostile') {
+      const r = Math.random();
+      if (r < 0.25) this.role = 'SCOUT';
+      else if (r < 0.55) this.role = 'DECOY';
+      else this.role = 'STRIKER';
+    } else {
+      this.role = 'ALLY';
+    }
+    // Base velocities; hostiles faster
+    const baseSpeed = (type === 'Hostile') ? 1.8 : 1.3;
+    this.vx = (Math.random() - 0.5) * baseSpeed;
+    this.vy = (Math.random() - 0.5) * baseSpeed;
+    // Jam properties
+    this.jammed = false;
+    this.redirected = false;
+    this.captured = false;
+    this.panicMode = false;
+    // Frequency hopping (simulation)
+    this.frequencyBands = ['2.4G', '5.8G', '10.5G'];
+    this.currentFreqIndex = Math.floor(Math.random() * 3);
+    this.hopTimer = 0;
+    this.hopInterval = Math.random() * 900 + 900;
+    // Jam resistance and class distribution
+    if (type === 'Hostile') {
+      const rand = Math.random();
+      if (rand < 0.55) {
+        this.droneClass = 'STANDARD';
+        this.jamResistance = 0.25;
+        this.hopInterval = 1400;
+      } else if (rand < 0.85) {
+        this.droneClass = 'HARDENED';
+        this.jamResistance = 0.65;
+        this.hopInterval = 1150;
+      } else {
+        this.droneClass = 'MILITARY';
+        this.jamResistance = 0.90;
+        this.hopInterval = 950;
+      }
+    } else {
+      this.droneClass = 'ALLY';
+      this.jamResistance = 0;
+    }
+    this.slot = (type === 'Hostile') ? state.hostileSlotCounter++ : null;
+    this.targetX = null;
+    this.targetY = null;
+  }
+  getCurrentFreq() {
+    return this.frequencyBands[this.currentFreqIndex % this.frequencyBands.length];
+  }
+  update() {
+    if (this.jammed || this.captured) return;
+    this.hopTimer += 16;
+    if (this.hopTimer > this.hopInterval) {
+      this.currentFreqIndex = (this.currentFreqIndex + 1) % 3;
+      this.hopTimer = 0;
+      this.hopInterval = Math.random() * 900 + 900;
+    }
+    if (this.panicMode) {
+      this.vx += (Math.random() - 0.5) * 0.35;
+      this.vy += (Math.random() - 0.5) * 0.35;
+    }
+    if (this.redirected && this.targetX !== null) {
+      const dx = this.targetX - this.x;
+      const dy = this.targetY - this.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      this.vx += (dx / dist) * 0.10;
+      this.vy += (dy / dist) * 0.10;
+    }
+    // Speed cap by class
+    const maxSpeed = (this.droneClass === 'MILITARY') ? 2.9 : (this.droneClass === 'HARDENED') ? 2.5 : (this.type === 'Hostile') ? 2.2 : 2.0;
+    this.vx = clamp(this.vx, -maxSpeed, maxSpeed);
+    this.vy = clamp(this.vy, -maxSpeed, maxSpeed);
+    this.x += this.vx;
+    this.y += this.vy;
+    // Wrap around edges to avoid magnets
+    const m = 10;
+    if (this.x < -m) this.x = canvas.width + m;
+    if (this.x > canvas.width + m) this.x = -m;
+    if (this.y < -m) this.y = canvas.height + m;
+    if (this.y > canvas.height + m) this.y = -m;
+  }
+  draw() {
+    let color = this.jammed ? '#ffff00' : (this.type === 'Hostile' ? '#ff0000' : '#00ff00');
+    if (this.captured) color = '#0088ff';
+    if (this.panicMode) color = '#ffaa00';
+    if (this.type === 'Hostile') {
+      if (this.droneClass === 'STANDARD') {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (this.droneClass === 'HARDENED') {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y - 6);
+        ctx.lineTo(this.x + 6, this.y);
+        ctx.lineTo(this.x, this.y + 6);
+        ctx.lineTo(this.x - 6, this.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ff00ff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (this.droneClass === 'MILITARY') {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        const angle = Math.PI / 4;
+        for (let i = 0; i < 8; i++) {
+          const x = this.x + 6 * Math.cos(i * angle);
+          const y = this.y + 6 * Math.sin(i * angle);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#00ffff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(0, 255, 255, 0.3)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Draw role glyph for hostiles
+    if (this.type === 'Hostile') {
+      ctx.font = '8px Courier New, monospace';
+      ctx.fillStyle = '#ffff00';
+      const glyph = (this.role === 'STRIKER') ? 'S' : (this.role === 'DECOY') ? 'D' : (this.role === 'SCOUT') ? 'C' : 'A';
+      ctx.fillText(glyph, this.x + 6, this.y - 6);
+    }
+  }
+}
+
+// ============ INTERCEPTOR CLASS ============
+class Interceptor {
+  constructor(targetDrone) {
+    this.x = canvas.width / 2;
+    this.y = canvas.height / 2;
+    this.targetDrone = targetDrone;
+    this.speed = 3.2;
+    this.captureRadius = 15;
+    this.trail = [];
+    this.trailMax = 22;
+  }
+  update() {
+    if (this.targetDrone.captured) return;
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.trailMax) this.trail.shift();
+    const dx = this.targetDrone.x - this.x;
+    const dy = this.targetDrone.y - this.y;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+    if (dist < this.captureRadius) {
+      this.targetDrone.captured = true;
+      state.capturedCount++;
+      state.score += 15;
+      logAction(`KINETIC CAPTURE: ${this.targetDrone.id} secured (SIM)`, 'warn');
+      return;
+    }
+    this.x += dx / dist * this.speed;
+    this.y += dy / dist * this.speed;
+  }
+  draw() {
+    if (!this.targetDrone.captured) {
+      ctx.strokeStyle = 'rgba(0, 204, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y);
+      ctx.lineTo(this.targetDrone.x, this.targetDrone.y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 170, 0, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < this.trail.length; i++) {
+      const p = this.trail[i];
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#ff8800';
+    ctx.beginPath();
+    ctx.rect(this.x - 4, this.y - 4, 8, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#ffaa00';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.captureRadius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+// ============ FORMATION & PHYSICS ============
+function formationOffsets(form, n) {
+  const out = [];
+  const spacing = 40;
+  if (form === 'SCATTER') {
+    for (let i = 0; i < n; i++) out.push({ ox: (Math.random() - 0.5) * 220, oy: (Math.random() - 0.5) * 220 });
+    return out;
+  }
+  if (form === 'LINE') {
+    const start = -(n - 1) / 2;
+    for (let i = 0; i < n; i++) out.push({ ox: start * i * spacing, oy: 0 });
+    return out;
+  }
+  if (form === 'WEDGE') {
+    let left = 0, right = 0;
+    out.push({ ox: 0, oy: -spacing });
+    for (let i = 1; i < n; i++) {
+      if (i % 2 === 1) {
+        left++;
+        out.push({ ox: -left * spacing, oy: left * spacing * 0.55 });
+      } else {
+        right++;
+        out.push({ ox: right * spacing, oy: right * spacing * 0.55 });
+      }
+    }
+    return out;
+  }
+  const diamond = [
+    { ox: 0, oy: -spacing }, { ox: -spacing, oy: 0 }, { ox: spacing, oy: 0 }, { ox: 0, oy: spacing },
+    { ox: 0, oy: -2 * spacing }, { ox: -2 * spacing, oy: 0 }, { ox: 2 * spacing, oy: 0 }, { ox: 0, oy: 2 * spacing }
+  ];
+  for (let i = 0; i < n; i++) out.push(diamond[i % diamond.length]);
+  return out;
+}
+
+function applySwarmPhysics() {
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured && !d.jammed);
+  if (hostiles.length === 0) return;
+  let cx = 0, cy = 0;
+  hostiles.forEach(d => { cx += d.x; cy += d.y; });
+  cx /= hostiles.length;
+  cy /= hostiles.length;
+  const offsets = formationOffsets(state.formation, hostiles.length);
+  const underRF = state.jamActive || state.selectiveActive || state.adaptiveActive;
+  const underAcoustic = state.acousticActive && state.panicLevel > 20;
+  const attackFactor = (underRF ? 0.6 : 0) + (underAcoustic ? 0.8 : 0);
+  const sepDist = 22;
+  hostiles.forEach((d, i) => {
+    // For scatter, reduce hold to near zero so drones roam
+    let holdK;
+    if (state.formation === 'SCATTER') holdK = 0.002;
+    else holdK = clamp(0.015 - attackFactor * 0.008, 0.003, 0.015);
+    const slotIndex = d.slot % offsets.length;
+    const targetX = cx + offsets[slotIndex].ox;
+    const targetY = cy + offsets[slotIndex].oy;
+    // Strikers dive towards center when close
+    let fx = 0, fy = 0;
+    if (!(state.formation === 'SCATTER')) {
+      fx = (targetX - d.x) * holdK;
+      fy = (targetY - d.y) * holdK;
+    }
+    // Separation
+    let sx = 0, sy = 0;
+    hostiles.forEach((o, j) => {
+      if (i === j) return;
+      const dx = d.x - o.x;
+      const dy = d.y - o.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0 && dist < sepDist) {
+        const push = (sepDist - dist) / sepDist;
+        sx += (dx / dist) * push * 0.08;
+        sy += (dy / dist) * push * 0.08;
+      }
+    });
+    // Dispersion when mitigated
+    let disp = attackFactor * 0.05;
+    if (state.formation === 'SCATTER') disp *= 1.2;
+    let ax = 0, ay = 0;
+    if (disp > 0.0001) {
+      let dxC = d.x - cx, dyC = d.y - cy;
+      const distC = Math.max(1, Math.hypot(dxC, dyC));
+      ax = (dxC / distC) * disp + (Math.random() - 0.5) * disp;
+      ay = (dyC / distC) * disp + (Math.random() - 0.5) * disp;
+    }
+    d.vx += fx + sx + ax;
+    d.vy += fy + sy + ay;
+  });
+}
+
+// ============ UI UPDATE FUNCTIONS ============
+function updateUI() {
+  const hostiles = state.drones.filter(d => d.type === 'Hostile');
+  const jammedCount = state.drones.filter(d => d.jammed).length;
+  const capturedCount = state.drones.filter(d => d.captured).length;
+  const standardCount = hostiles.filter(d => d.droneClass === 'STANDARD').length;
+  const hardenedCount = hostiles.filter(d => d.droneClass === 'HARDENED').length;
+  const militaryCount = hostiles.filter(d => d.droneClass === 'MILITARY').length;
+  document.getElementById('detected').textContent = state.drones.length;
+  document.getElementById('threats').textContent = hostiles.length;
+  document.getElementById('mitigated').textContent = jammedCount + capturedCount;
+  document.getElementById('standardCount').textContent = standardCount;
+  document.getElementById('hardenedCount').textContent = hardenedCount;
+  document.getElementById('militaryCount').textContent = militaryCount;
+  document.getElementById('swarmId').textContent = `SWARM-${new Date().getFullYear()}-${String(state.droneCounter).padStart(3, '0')}-${state.formation}`;
+  document.getElementById('formation').textContent = state.formation;
+  updateAcousticMetrics();
+  updateKineticMetrics();
+  updatePerformanceMetrics();
+  updateTriangulation();
+  updateAIPrediction();
+  updateAdaptiveMetrics();
+}
+
+function updateRFSpectrum() {
+  state.freqSpectrum = { '2.4G': 0, '5.8G': 0, '10.5G': 0 };
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured);
+  hostiles.forEach(d => { state.freqSpectrum[d.getCurrentFreq()]++; });
+  const total = Math.max(hostiles.length, 1);
+  const f24pct = Math.round(state.freqSpectrum['2.4G'] / total * 100);
+  const f58pct = Math.round(state.freqSpectrum['5.8G'] / total * 100);
+  const f105pct = Math.round(state.freqSpectrum['10.5G'] / total * 100);
+  document.getElementById('freq24').style.width = f24pct + '%';
+  document.getElementById('freq24val').textContent = state.freqSpectrum['2.4G'];
+  document.getElementById('freq58').style.width = f58pct + '%';
+  document.getElementById('freq58val').textContent = state.freqSpectrum['5.8G'];
+  document.getElementById('freq105').style.width = f105pct + '%';
+  document.getElementById('freq105val').textContent = state.freqSpectrum['10.5G'];
+  const avgHop = (hostiles.length > 0) ? hostiles.reduce((sum, d) => sum + d.hopInterval, 0) / hostiles.length : 0;
+  let hopRate = 'SLOW';
+  if (avgHop < 1200) hopRate = 'FAST';
+  if (avgHop < 1050) hopRate = 'EXTREME';
+  if (avgHop > 1500) hopRate = 'SLOW';
+  document.getElementById('hopRate').textContent = hopRate;
+  const dominant = Object.entries(state.freqSpectrum).sort((a,b) => b[1] - a[1])[0]?.[0] || '2.4G';
+  const next = (dominant === '2.4G') ? '5.8G' : (dominant === '5.8G') ? '10.5G' : '2.4G';
+  document.getElementById('hopPrediction').textContent = `Next Freq: ${next} (SIM)`;
+}
+
+function updateSwarmCohesion() {
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured);
+  if (hostiles.length < 2) {
+    document.getElementById('cohesionVal').textContent = 'Cohesion: N/A';
+    document.getElementById('cohesionFill').style.width = '0%';
+    return;
+  }
+  let totalDist = 0;
+  for (let i = 0; i < hostiles.length; i++) {
+    for (let j = i + 1; j < hostiles.length; j++) {
+      const dx = hostiles[i].x - hostiles[j].x;
+      const dy = hostiles[i].y - hostiles[j].y;
+      totalDist += Math.hypot(dx, dy);
+    }
+  }
+  const pairs = hostiles.length * (hostiles.length - 1) / 2;
+  const avgDist = totalDist / pairs;
+  let cohesion = Math.max(0, 1 - avgDist / 420);
+  if (state.jamActive || state.selectiveActive || state.adaptiveActive) cohesion *= 0.45;
+  if (state.acousticActive) cohesion *= 0.25;
+  cohesion *= (1 - clamp(state.panicLevel, 0, 100) / 100 * 0.55);
+  const cohPct = Math.round(cohesion * 100);
+  document.getElementById('cohesionFill').style.width = cohPct + '%';
+  const cohTxt = (cohesion > 0.6) ? 'TIGHT' : (cohesion > 0.3) ? 'FORMING' : 'FRAGMENTED';
+  document.getElementById('cohesionVal').textContent = `Cohesion ${cohPct}% - ${cohTxt}`;
+}
+
+function updatePerformanceMetrics() {
+  const now = Date.now();
+  if (now - metricsCache.lastUpdate < 3000) return;
+  const hostilesCount = state.drones.filter(d => d.type === 'Hostile').length;
+  const mitigated = state.drones.filter(d => d.jammed || d.captured).length;
+  const coverage = canvas.width * canvas.height;
+  document.getElementById('detectionSpeed').textContent = (500 + Math.random() * 1500).toFixed(0) + ' ms';
+  document.getElementById('detectionAccuracy').textContent = (hostilesCount > 0 ? 95 - Math.floor(Math.random() * 4) : 100) + '%';
+  document.getElementById('mitigationSuccess').textContent = (hostilesCount > 0 ? Math.floor(mitigated / hostilesCount * 100) : 0) + '%';
+  document.getElementById('reliability').textContent = (hostilesCount > 0 ? 95 - Math.floor(Math.random() * 4) : 100) + '%';
+  document.getElementById('score').textContent = state.score;
+  document.getElementById('targetingAcc').textContent = (hostilesCount > 0 ? Math.floor(mitigated / hostilesCount * 100) : 0) + '%';
+  document.getElementById('coverage').textContent = coverage.toLocaleString();
+  metricsCache.lastUpdate = now;
+}
+
+function updateTriangulation() {
+  const now = Date.now();
+  if (now - triangulationCache.lastUpdate < 3000) return;
+  triangulationCache.signal = (-90 + Math.random() * 15).toFixed(0);
+  triangulationCache.accuracy = Math.floor(Math.random() * 10 + 5);
+  const latVar = Math.random() * 0.001;
+  const lonVar = Math.random() * 0.001;
+  triangulationCache.lat = (38.8951 + latVar).toFixed(4);
+  triangulationCache.lon = (-77.0369 - lonVar).toFixed(4);
+  triangulationCache.lastUpdate = now;
+  document.getElementById('signal').textContent = triangulationCache.signal + ' dBm';
+  document.getElementById('triAccuracy').textContent = triangulationCache.accuracy + 'm';
+  document.getElementById('latitude').textContent = triangulationCache.lat + '°N';
+  document.getElementById('longitude').textContent = triangulationCache.lon + '°W';
+}
+
+function updateAIPrediction() {
+  const now = Date.now();
+  if (now - aiCache.lastUpdate < 3000) return;
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.jammed && !d.captured);
+  aiCache.approaching = hostiles.length;
+  if (hostiles.length === 0) {
+    aiCache.avgSpeed = 0;
+    aiCache.eta = 'N/A';
+  } else {
+    let totalSpeed = 0;
+    hostiles.forEach(d => { totalSpeed += Math.hypot(d.vx, d.vy); });
+    aiCache.avgSpeed = (totalSpeed / hostiles.length).toFixed(2);
+    aiCache.eta = (Math.random() * 30 + 10).toFixed(1);
+  }
+  aiCache.lastUpdate = now;
+  document.getElementById('approaching').textContent = aiCache.approaching;
+  document.getElementById('avgSpeed').textContent = aiCache.avgSpeed;
+  document.getElementById('eta').textContent = aiCache.eta;
+}
+
+function updateAcousticMetrics() {
+  if (!state.acousticActive) {
+    document.getElementById('acousticSigs').textContent = '0';
+    document.getElementById('panicLevel').textContent = '0';
+    document.getElementById('abortProb').textContent = '0';
+    document.getElementById('panicBar').style.width = '0%';
+    state.panicLevel = 0;
+    return;
+  }
+  const panicking = state.drones.filter(d => d.type === 'Hostile' && d.panicMode && !d.captured).length;
+  const totalHostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured).length;
+  state.panicLevel = totalHostiles > 0 ? Math.floor(panicking / totalHostiles * 100) : 0;
+  const abortProb = Math.min(89, state.panicLevel + Math.floor(Math.random() * 20));
+  document.getElementById('acousticSigs').textContent = state.acousticSignatures;
+  document.getElementById('panicLevel').textContent = state.panicLevel;
+  document.getElementById('abortProb').textContent = abortProb;
+  document.getElementById('panicBar').style.width = clamp(state.panicLevel, 0, 100) + '%';
+}
+
+function updateKineticMetrics() {
+  const captureRate = state.interceptorCount > 0 ? Math.floor(state.capturedCount / state.interceptorCount * 100) : 0;
+  document.getElementById('interceptorCount').textContent = state.interceptorCount;
+  document.getElementById('capturedCount').textContent = state.capturedCount;
+  document.getElementById('captureRate').textContent = captureRate + '%';
+  document.getElementById('captureBar').style.width = clamp(captureRate, 0, 100) + '%';
+  if (state.interceptorCount === 0) {
+    document.getElementById('kineticBtn').textContent = 'LAUNCH INTERCEPTOR';
+    document.getElementById('kineticBtn').classList.remove('module-active');
+  }
+}
+
+function updateAdaptiveMetrics() {
+  if (!state.adaptiveActive) {
+    document.getElementById('lockStatus').textContent = 'IDLE';
+    document.getElementById('primaryBand').textContent = 'SCAN';
+    document.getElementById('jamEfficacy').textContent = '0%';
+    document.getElementById('hopsTracked').textContent = '0';
+    return;
+  }
+  const now = Date.now();
+  if (now - state.lastAdaptiveUpdate < 500) return;
+  state.lastAdaptiveUpdate = now;
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured && !d.jammed);
+  if (hostiles.length === 0) {
+    document.getElementById('jamEfficacy').textContent = '100%';
+    document.getElementById('lockStatus').textContent = 'LOCKED';
+    document.getElementById('jamBar').style.width = '100%';
+    return;
+  }
+  const freqCounts = { '2.4G': 0, '5.8G': 0, '10.5G': 0 };
+  hostiles.forEach(d => { freqCounts[d.getCurrentFreq()]++; });
+  if (state.currentJamBand !== state.previousJamBand && state.previousJamBand !== null) {
+    state.hopsTracked++;
+    if (state.hopsTracked > 99) state.hopsTracked = 0;
+  }
+  state.previousJamBand = state.currentJamBand;
+  let bestFreq = state.currentJamBand;
+  let bestCount = freqCounts[bestFreq];
+  for (const freq in freqCounts) {
+    if (freqCounts[freq] > bestCount && Math.random() < 0.2) {
+      bestFreq = freq;
+      bestCount = freqCounts[freq];
+    }
+  }
+  state.currentJamBand = bestFreq;
+  document.getElementById('primaryBand').textContent = bestFreq;
+  let jammed = 0;
+  hostiles.forEach(d => {
+    if (d.getCurrentFreq() === state.currentJamBand) {
+      if (Math.random() > d.jamResistance * 0.7) {
+        d.jammed = true;
+        jammed++;
+      }
+    }
+  });
+  state.jamEfficacy = hostiles.length > 0 ? Math.round(jammed / hostiles.length * 100) : 0;
+  document.getElementById('jamEfficacy').textContent = state.jamEfficacy + '%';
+  document.getElementById('jamBar').style.width = clamp(state.jamEfficacy, 0, 100) + '%';
+  if (state.jamEfficacy >= 60) {
+    document.getElementById('lockStatus').textContent = 'LOCKED';
+    document.getElementById('adaptiveStatus').textContent = `Locked to ${state.currentJamBand} - ${state.jamEfficacy}% affected`;
+  } else if (state.jamEfficacy >= 30) {
+    document.getElementById('lockStatus').textContent = 'TRACKING';
+    document.getElementById('adaptiveStatus').textContent = `Tracking ${state.currentJamBand} - ${state.jamEfficacy}% affected`;
+  } else {
+    document.getElementById('lockStatus').textContent = 'SCANNING';
+    document.getElementById('adaptiveStatus').textContent = 'Scanning swarm patterns...';
+  }
+  document.getElementById('hopsTracked').textContent = state.hopsTracked;
+  if (jammed > 0) {
+    state.score += jammed * 2;
+    logAction(`ADAPTIVE MIT: band=${state.currentJamBand}, affected=${jammed} (SIM)`, 'warn');
+  }
+}
+
+function updateStatusMonitor() {
+  const jamState = (state.adaptiveActive || state.jamActive || state.selectiveActive) ? 'ENGAGED' : 'IDLE';
+  document.getElementById('stJam').textContent = jamState;
+  document.getElementById('stJam').className = `status-val ${jamState === 'ENGAGED' ? 'status-on' : 'status-off'}`;
+  const acState = state.acousticActive ? 'ENGAGED' : 'IDLE';
+  document.getElementById('stAcoustic').textContent = acState;
+  document.getElementById('stAcoustic').className = `status-val ${acState === 'ENGAGED' ? 'status-on' : 'status-off'}`;
+  const kiState = (state.interceptorCount > 0 || interceptors.length > 0) ? 'ENGAGED' : 'IDLE';
+  document.getElementById('stKinetic').textContent = kiState;
+  document.getElementById('stKinetic').className = `status-val ${kiState === 'ENGAGED' ? 'status-on' : 'status-off'}`;
+  document.getElementById('stEmu').textContent = state.emulationActive ? 'ON' : 'OFF';
+  document.getElementById('stEmu').className = `status-val ${state.emulationActive ? 'status-on' : 'status-off'}`;
+  document.getElementById('stAdaptive').textContent = state.adaptiveActive ? 'ON' : 'OFF';
+  document.getElementById('stAdaptive').className = `status-val ${state.adaptiveActive ? 'status-on' : 'status-off'}`;
+}
+
+// ============ MITIGATION AND SPAWN CONTROLS ============
+function addDrone(type) {
+  const d = new Drone(type);
+  state.drones.push(d);
+  logAction(`SPAWN: ${type} drone ${d.id} (${d.droneClass}) SIM`, 'info');
+  if (type === 'Hostile') state.score += 1;
+}
+function spawnSwarm() {
+  for (let i = 0; i < 5; i++) state.drones.push(new Drone('Hostile'));
+  state.score += 3;
+  logAction(`SWARM SPAWN: 5 Hostile drones`, 'warn');
+}
+function spawnHardenedSwarm() {
+  for (let i = 0; i < 5; i++) {
+    const d = new Drone('Hostile');
+    // Force class to hardened or military
+    if (Math.random() < 0.5) {
+      d.droneClass = 'HARDENED';
+      d.jamResistance = 0.65;
+    } else {
+      d.droneClass = 'MILITARY';
+      d.jamResistance = 0.90;
+    }
+    state.drones.push(d);
+  }
+  state.score += 5;
+  logAction('HARDENED SPAWN: 5 MILITARY/HARDENED drones', 'crit');
+}
+function setFormation(form) {
+  state.formation = form;
+  state.drones.forEach(d => {
+    d.vx = (Math.random() - 0.5) * 0.8;
+    d.vy = (Math.random() - 0.5) * 0.8;
+  });
+  logAction(`FORMATION: set to ${form}`, 'info');
+}
+function resetSimulation() {
+  state.drones = [];
+  state.jamActive = false;
+  state.selectiveActive = false;
+  state.acousticActive = false;
+  state.kineticActive = false;
+  state.interceptorCount = 0;
+  state.capturedCount = 0;
+  state.score = 0;
+  state.emulationActive = false;
+  state.adaptiveActive = false;
+  state.trackedHops = [];
+  state.hopsTracked = 0;
+  state.jamEfficacy = 0;
+  state.currentJamBand = null;
+  state.hostileSlotCounter = 0;
+  interceptors = [];
+  document.getElementById('acousticBtn').textContent = 'DEPLOY ACOUSTIC DECOY';
+  document.getElementById('kineticBtn').textContent = 'LAUNCH INTERCEPTOR';
+  document.getElementById('adaptiveBtn').textContent = 'ADAPTIVE RF LOCK SIM';
+  document.getElementById('adaptiveBtn').style.background = '#00aa88';
+  document.getElementById('adaptiveStatus').textContent = '';
+  document.getElementById('jamBar').style.width = '0%';
+  document.getElementById('panicBar').style.width = '0%';
+  document.getElementById('captureBar').style.width = '0%';
+  state.log = [];
+  logAction('SYSTEM RESET (SIM)', 'sim');
+}
+function globalMitigation() {
+  state.jamActive = true;
+  let changed = 0;
+  state.drones.forEach(d => {
+    if (d.type === 'Hostile' && !d.captured) {
+      if (Math.random() > d.jamResistance) {
+        if (!d.jammed) {
+          d.jammed = true;
+          changed++;
+          state.score += 10;
+        }
+      }
+    }
+  });
+  logAction(`WIDE-AREA MIT engaged: ${changed} affected (SIM)`, 'warn');
+}
+function selectiveMitigation() {
+  state.selectiveActive = true;
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.jammed && !d.captured);
+  let changed = 0;
+  hostiles.slice(0, 2).forEach(d => {
+    if (Math.random() > d.jamResistance) {
+      d.jammed = true;
+      changed++;
+      state.score += 7;
+    }
+  });
+  logAction(`TARGETED MIT engaged: ${changed} affected (SIM)`, 'warn');
+}
+function toggleDynamicMode() {
+  state.dynamicMode = !state.dynamicMode;
+  const btn = document.getElementById('dynamicBtn');
+  if (state.dynamicMode) {
+    btn.textContent = 'DYNAMIC MODE ON';
+    btn.classList.add('active');
+    logAction('DYNAMIC MODE enabled (SIM)', 'info');
+  } else {
+    btn.textContent = 'DYNAMIC MODE SIM';
+    btn.classList.remove('active');
+    logAction('DYNAMIC MODE disabled (SIM)', 'sim');
+  }
+}
+function activateAcousticDecoy() {
+  if (state.acousticActive) return;
+  state.acousticActive = true;
+  state.acousticSignatures = Math.floor(Math.random() * 30 + 20);
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured);
+  hostiles.forEach(d => { d.panicMode = true; });
+  const btn = document.getElementById('acousticBtn');
+  btn.textContent = 'DECOY ACTIVE';
+  btn.classList.add('module-active');
+  document.getElementById('acousticStatus').textContent = `${state.acousticSignatures} signatures emitted (SIM)`;
+  logAction(`ACOUSTIC DECOY deployed: ${state.acousticSignatures} signatures (SIM)`, 'warn');
+  state.score += 5;
+  setTimeout(() => {
+    hostiles.forEach(d => { if (Math.random() < 0.3) d.panicMode = false; });
+    state.acousticActive = false;
+    document.getElementById('acousticBtn').textContent = 'DEPLOY ACOUSTIC DECOY';
+    document.getElementById('acousticBtn').classList.remove('module-active');
+    document.getElementById('acousticStatus').textContent = '';
+    logAction('ACOUSTIC cycle complete (SIM)', 'sim');
+    updateAcousticMetrics();
+  }, 3000);
+  updateAcousticMetrics();
+}
+function deployKineticInterceptor() {
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured);
+  if (hostiles.length === 0) {
+    logAction('KINETIC: launch requested, no hostile targets', 'warn');
+    return;
+  }
+  const targetCount = Math.min(3, hostiles.length);
+  for (let i = 0; i < targetCount; i++) {
+    interceptors.push(new Interceptor(hostiles[i]));
+  }
+  state.interceptorCount += targetCount;
+  document.getElementById('kineticBtn').textContent = `${state.interceptorCount} DEPLOYED`;
+  document.getElementById('kineticBtn').classList.add('module-active');
+  document.getElementById('kineticStatus').textContent = `${targetCount} interceptors deployed (SIM)`;
+  logAction(`KINETIC: ${targetCount} interceptors launched (SIM)`, 'warn');
+  state.score += 8;
+  updateKineticMetrics();
+}
+function updateEnvironment() {
+  state.weather = document.getElementById('weather').value;
+  state.terrain = document.getElementById('terrain').value;
+  const combined = (weatherMods[state.weather] || 0) + (terrainMods[state.terrain] || 0);
+  document.getElementById('envImpact').textContent = combined;
+  logAction(`ENV: updated weather=${state.weather}, terrain=${state.terrain}, impact=${combined}`, 'info');
+}
+function activateAdaptiveJamming() {
+  if (state.adaptiveActive) {
+    state.adaptiveActive = false;
+    document.getElementById('adaptiveBtn').textContent = 'ADAPTIVE RF LOCK SIM';
+    document.getElementById('adaptiveBtn').style.background = '#00aa88';
+    document.getElementById('adaptiveStatus').textContent = 'Adaptive lock disengaged';
+    document.getElementById('lockStatus').textContent = 'IDLE';
+    document.getElementById('jamBar').style.width = '0%';
+    logAction('ADAPTIVE LOCK disengaged (SIM)', 'sim');
+    return;
+  }
+  state.adaptiveActive = true;
+  state.trackedHops = [];
+  state.hopsTracked = 0;
+  state.jamEfficacy = 0;
+  state.lastAdaptiveUpdate = Date.now();
+  document.getElementById('adaptiveBtn').textContent = 'LOCK ACTIVE - TRACKING';
+  document.getElementById('adaptiveBtn').style.background = '#00ff00';
+  document.getElementById('adaptiveStatus').textContent = 'Real-time frequency tracking enabled';
+  document.getElementById('lockStatus').textContent = 'TRACKING';
+  logAction('ADAPTIVE LOCK engaged: tracking swarm bands (SIM)', 'warn');
+  state.score += 6;
+  const hostiles = state.drones.filter(d => d.type === 'Hostile');
+  const freqCounts = { '2.4G': 0, '5.8G': 0, '10.5G': 0 };
+  hostiles.forEach(d => { freqCounts[d.getCurrentFreq()]++; });
+  let dominantFreq = '2.4G';
+  let maxCount = 0;
+  for (const freq in freqCounts) {
+    if (freqCounts[freq] > maxCount) {
+      maxCount = freqCounts[freq];
+      dominantFreq = freq;
+    }
+  }
+  state.currentJamBand = dominantFreq;
+  state.previousJamBand = null;
+  document.getElementById('primaryBand').textContent = dominantFreq;
+}
+
+// ============ RENDERING LOOP ============
+function animate() {
+  ctx.fillStyle = '#0a0e27';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Grid
+  ctx.strokeStyle = '#003300';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < canvas.width; i += 50) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+  }
+  for (let i = 0; i < canvas.height; i += 50) {
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+  }
+  applySwarmPhysics();
+  state.drones.forEach(d => { d.update(); d.draw(); });
+  for (let i = interceptors.length - 1; i >= 0; i--) {
+    const it = interceptors[i];
+    it.update(); it.draw();
+    if (it.targetDrone.captured) interceptors.splice(i, 1);
+  }
+  // Crosshair
+  ctx.strokeStyle = '#00ff00';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(canvas.width / 2 - 20, canvas.height / 2); ctx.lineTo(canvas.width / 2 + 20, canvas.height / 2); ctx.moveTo(canvas.width / 2, canvas.height / 2 - 20); ctx.lineTo(canvas.width / 2, canvas.height / 2 + 20); ctx.stroke();
+  updateUI();
+  updateSwarmCohesion();
+  updateRFSpectrum();
+  updateStatusMonitor();
+  requestAnimationFrame(animate);
+}
+
+// ============ VOICE & ORCHESTRATOR ============
+const OP1 = {
+  enabled: true,
+  backendURL: 'http://127.0.0.1:8788/api/op1',
+  mode: 'manual',
+  lastAllocation: null,
+  online: false,
+  rootURL: ''
+};
+// Derive root URL for ping/health
+OP1.rootURL = OP1.backendURL.replace(/\/api\/op1\/?$/, '');
+OP1.healthURL = OP1.rootURL + '/health';
+async function op1Ping() {
+  try {
+    const r = await fetch(OP1.healthURL, { cache: 'no-store' });
+    OP1.online = r.ok;
+  } catch { OP1.online = false; }
+}
+function switchOP1Mode() {
+  const mode = document.getElementById('opMode').value;
+  OP1.mode = mode;
+  document.getElementById('opModeLabel').textContent = mode === 'manual' ? 'MANUAL' : 'AUTO (AI)';
+  logAction(`OP1: mode switched to ${mode.toUpperCase()}`, 'info');
+}
+async function triggerOrchestration() {
+  if (!OP1.enabled) {
+    logAction('OP1 disabled: backend orchestrator not available', 'warn');
+    document.getElementById('orchestratorStatus').innerHTML = '<span style="color:#ff6600">OP1 OFFLINE - Manual control required</span>';
+    return;
+  }
+  if (OP1.mode === 'manual') {
+    logAction('Manual mode: use vector buttons directly', 'warn');
+    return;
+  }
+  const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured);
+  if (hostiles.length === 0) {
+    logAction('OP1: No hostile targets for orchestration', 'warn');
+    return;
+  }
+  const threats = hostiles.map(d => ({
+    threatid: d.id,
+    threatlevel: d.threat > 70 ? 'critical' : d.threat > 40 ? 'high' : 'medium',
+    type: d.droneClass,
+    position: { x: d.x, y: d.y },
+    frequency: d.getCurrentFreq(),
+    velocity: { vx: d.vx, vy: d.vy },
+    distance: Math.hypot(d.x - canvas.width / 2, d.y - canvas.height / 2),
+    confidence: 0.92
+  }));
+  try {
+    logAction('OP1: Orchestrating threat response...', 'info');
+    const response = await fetch(OP1.backendURL + '/orchestrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Execute optimal mitigation', mode: 'auto', threats })
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    let data;
+    try { data = await response.json(); } catch (e) { throw new Error('Invalid JSON response'); }
+    if (!data || !data.allocation) throw new Error('Response missing allocation');
+    OP1.lastAllocation = data.allocation;
+    const statusDiv = document.getElementById('orchestratorStatus');
+    if (statusDiv) {
+      const reasoning = data.reasoning ? String(data.reasoning).substring(0, 120) : 'Processing...';
+      const actions = Array.isArray(data.recommendedactions) ? data.recommendedactions.join(', ').substring(0, 100) : 'N/A';
+      statusDiv.innerHTML = `<div style="color:#ff00ff; font-size: 8px; line-height:1.3"><strong>Reasoning:</strong> ${reasoning}...<br><strong>Actions:</strong> ${actions}</div>`;
+    }
+    if (data.allocation.jam) activateAdaptiveJamming();
+    if (data.allocation.decoy) activateAcousticDecoy();
+    if (data.allocation.kinetic) deployKineticInterceptor();
+    if (data.narration) await athenaSpeakText(data.narration);
+    logAction(`OP1: ${data.narration || 'Mitigation executed'}`, 'warn');
+    state.score += 12;
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    logAction(`OP1 error: ${errMsg}`, 'crit');
+    console.error('OP1 Orchestration Error:', err);
+    const statusDiv = document.getElementById('orchestratorStatus');
+    if (statusDiv) {
+      statusDiv.innerHTML = `<span style="color:#ff0000">BACKEND ERROR</span><br><span style="color:#ffaa00; font-size:7px">${errMsg}</span>`;
+    }
+  }
+}
+// Local voice command fallback parser
+function localVoiceCommand(intentRaw) {
+  const intent = String(intentRaw || '').toLowerCase();
+  if (intent.includes('reset')) { resetSimulation(); return; }
+  if (intent.includes('swarm') && intent.includes('harden')) { spawnHardenedSwarm(); return; }
+  if (intent.includes('swarm')) { spawnSwarm(); return; }
+  if (intent.includes('jam') || intent.includes('lock')) activateAdaptiveJamming();
+  if (intent.includes('decoy')) activateAcousticDecoy();
+  if (intent.includes('kinetic') || intent.includes('interceptor')) deployKineticInterceptor();
+  if (intent.includes('scatter')) setFormation('SCATTER');
+  if (intent.includes('line')) setFormation('LINE');
+  if (intent.includes('wedge')) setFormation('WEDGE');
+  if (intent.includes('diamond')) setFormation('DIAMOND');
+}
+async function initVoiceIntent() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const secureOK = window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!secureOK) {
+    logAction('Voice requires https/localhost. Serve this file via http://127.0.0.1', 'warn');
+    return;
+  }
+  if (!SpeechRecognition) {
+    logAction('Voice intent unavailable - SpeechRecognition not supported', 'warn');
+    const vbtn = document.getElementById('voiceCmdBtn');
+    if (vbtn) { vbtn.textContent = 'VOICE N/A'; vbtn.disabled = true; }
+    return;
+  }
+  // Force mic permission
+  try { await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
+    logAction(`Mic permission denied: ${e.message || e}`, 'warn');
+    return;
+  }
+  const vbtn = document.getElementById('voiceCmdBtn');
+  if (vbtn) { vbtn.textContent = 'LISTENING...'; vbtn.style.background = '#ff6600'; }
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'en-US';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  logAction('OP1: Listening for voice intent...', 'info');
+  recognition.onresult = async (event) => {
+    const intent = event?.results?.[0]?.[0]?.transcript || '';
+    if (!intent) {
+      logAction('Voice: Empty transcript', 'warn');
+      return;
+    }
+    logAction(`Voice intent: "${intent}"`, 'info');
+    // always parse locally first
+    localVoiceCommand(intent);
+    if (OP1.mode === 'auto') {
+      await op1Ping();
+      if (!OP1.online) {
+        logAction('OP1 backend offline: local voice control only', 'warn');
+        return;
+      }
+      const hostiles = state.drones.filter(d => d.type === 'Hostile' && !d.captured);
+      const threats = hostiles.map(d => ({
+        threatid: d.id,
+        threatlevel: d.threat > 70 ? 'critical' : 'high',
+        type: d.droneClass,
+        position: { x: d.x, y: d.y },
+        frequency: d.getCurrentFreq(),
+        velocity: { vx: d.vx, vy: d.vy },
+        distance: Math.hypot(d.x - canvas.width/2, d.y - canvas.height/2),
+        confidence: 0.92
+      }));
+      try {
+        const response = await fetch(OP1.backendURL + '/orchestrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: intent, mode: 'auto', threats })
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (data.allocation?.jam) activateAdaptiveJamming();
+        if (data.allocation?.decoy) activateAcousticDecoy();
+        if (data.allocation?.kinetic) deployKineticInterceptor();
+        if (data.narration) await athenaSpeakText(data.narration);
+        logAction(`OP1: ${data.narration || 'Executed'}`, 'warn');
+        state.score += 15;
+      } catch (e) {
+        logAction(`OP1: voice error - ${e.message || e}`, 'crit');
+      }
+    }
+    if (vbtn) { vbtn.textContent = 'VOICE INTENT'; vbtn.style.background = '#ff00ff'; }
+  };
+  recognition.onerror = (event) => {
+    logAction(`Voice recognition error: ${event?.error || 'unknown'}`, 'warn');
+    if (vbtn) { vbtn.textContent = 'VOICE INTENT'; vbtn.style.background = '#ff00ff'; }
+  };
+  recognition.start();
+}
+async function athenaSpeakText(text) {
+  try {
+    const response = await fetch(OP1.backendURL + '/synthesize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voice: 'en-US-Neural2-C', speed: 0.95 })
+    });
+    if (!response.ok) throw new Error(`Synthesis failed: HTTP ${response.status}`);
+    const audioBlob = await response.blob();
+    const audio = new Audio(URL.createObjectURL(audioBlob));
+    await audio.play().catch(err => { console.warn('Audio playback failed:', err); fallbackTTS(text); });
+  } catch (err) {
+    console.error('ATHENA synthesis error:', err);
+    fallbackTTS(text);
+  }
+}
+function fallbackTTS(text) {
+  if (!window.SpeechSynthesisUtterance) return;
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.rate = 0.9;
+  utt.lang = 'en-US';
+  speechSynthesis.speak(utt);
+}
+
+// ============ INITIALIZATION ============
+function initCanvas() {
+  radarContainer = document.getElementById('radarContainer');
+  canvas = document.getElementById('radarCanvas');
+  if (!canvas || !radarContainer) return false;
+  canvas.width = radarContainer.clientWidth;
+  canvas.height = radarContainer.clientHeight;
+  ctx = canvas.getContext('2d');
+  if (!Array.isArray(interceptors)) interceptors = [];
+  return true;
+}
+
+function runAutoDemo() {
+  if (state.demoHasRun) return;
+  state.demoHasRun = true;
+  logAction('AUTO-DEMO: initializing sequence...', 'sim');
+  setTimeout(() => spawnSwarm(), 200);
+  setTimeout(() => activateAdaptiveJamming(), 1600);
+  setTimeout(() => logAction('AUTO-DEMO: complete. Operator control ready.', 'sim'), 8000);
+}
+
+// AAR Export - SINGLE FUNCTION (keep only one)
+window.generateAAR = async function () {
+  logAction('AAR export initiated', 'warn');
+
+  const aarData = {
+    swarm_id: document.getElementById('swarmId').textContent || 'SWARM-2026-001',
+    formation: state.formation || 'DIAMOND',
+    threat_level: document.getElementById('threatLevel').textContent || 'CRITICAL',
+    detected: state.drones.length,
+    threats: state.drones.filter(d => d.type === 'Hostile').length,
+    mitigated: state.drones.filter(d => d.jammed || d.captured).length,
+    bands: ['2.4G', '5.8G', '10.5G'],
+    hop_rate: document.getElementById('hopRate').textContent || 'NORMAL',
+    next_freq: document.getElementById('hopPrediction').textContent || 'Detecting...',
+    acoustic_sigs: parseInt(document.getElementById('acousticSigs').textContent) || 0,
+    panic_level: parseInt(document.getElementById('panicLevel').textContent) || 0,
+    abort_prob: parseInt(document.getElementById('abortProb').textContent) || 0,
+    interceptor_count: state.interceptorCount || 0,
+    captured_count: state.capturedCount || 0,
+    capture_rate: parseInt(document.getElementById('captureRate').textContent) || 0,
+    jam_efficacy: parseInt(document.getElementById('jamEfficacy').textContent) || 0,
+    hops_tracked: parseInt(document.getElementById('hopsTracked').textContent) || 0,
+    lock_status: document.getElementById('lockStatus').textContent || 'SCANNING',
+    score: state.score || 0,
+    reliability: parseInt(document.getElementById('reliability').textContent) || 0
+  };
+
+  try {
+    logAction('Connecting to AAR endpoint', 'info');
+
+    const response = await fetch('http://127.0.0.1:8788/api/op1/export-aar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(aarData)
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `NSD_AAR_${new Date().toISOString().slice(0,10)}_${Math.floor(Math.random()*1000)}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    logAction('AAR PDF exported successfully - Download started', 'warn');
+    state.score += 10;
+  } catch (error) {
+    const errorMsg = `AAR export failed: ${error.message}`;
+    logAction(errorMsg, 'crit');
+    console.error('AAR export error:', error);
+  }
+};
+
+// Start system (fix typo: llogAction -> logAction)
+logAction('SYSTEM ONLINE - NSD v17 SIMULATION SIM', 'sim');
+
+if (initCanvas()) {
+  animate();
+  runAutoDemo();
+} else {
+  console.error('Canvas init failed: radarContainer or radarCanvas not found.');
+}
+
+op1Ping();
+setInterval(op1Ping, 8000);
+
+window.addEventListener('resize', initCanvas);
+
+</script>
+
+</body>
+</html>
